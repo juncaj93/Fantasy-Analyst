@@ -67,6 +67,15 @@ if (!ACCOUNT) {
   console.error('Could not resolve the Cloudflare account id.');
   process.exit(1);
 }
+/*
+ * Round 37: this account holds a second site's database, and its queries rank
+ * beside this app's. Name the database, so the ranking is this app's alone.
+ */
+const dbRes = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/d1/database?name=fantasy_analyst`, {
+  headers: { authorization: `Bearer ${TOKEN}` },
+}).then((r) => r.json()).catch(() => null);
+const DB_ID = dbRes?.result?.find?.((d) => d.name === 'fantasy_analyst')?.uuid ?? null;
+console.log(DB_ID ? 'database: fantasy_analyst only' : 'database: could not resolve fantasy_analyst, ranking the whole account');
 const root = (await graphql('{ __schema { queryType { name } } }')).__schema.queryType.name;
 const viewer = unwrap((await fieldsOf(root)).find((f) => f.name === 'viewer').type);
 const acct = unwrap((await fieldsOf(viewer)).find((f) => f.name === 'accounts').type);
@@ -94,7 +103,7 @@ async function window([from, to]) {
   const data = await graphql(
     `query Q($a: String!, $from: Time!, $to: Time!) {
        viewer { accounts(filter: { accountTag: $a }) {
-         d1QueriesAdaptiveGroups(limit: 10000, filter: { datetime_geq: $from, datetime_lt: $to }, orderBy: [sum_${readKey}_DESC]) {
+         d1QueriesAdaptiveGroups(limit: 10000, filter: { datetime_geq: $from, datetime_lt: $to${DB_ID ? `, databaseId: "${DB_ID}"` : ''} }, orderBy: [sum_${readKey}_DESC]) {
            dimensions { ${queryDim} }
            sum { ${readKey} }
            ${countField ?? ''}
@@ -142,7 +151,7 @@ if (ranked[0]) {
   const data = await graphql(
     `query M($a: String!, $from: Time!, $to: Time!) {
        viewer { accounts(filter: { accountTag: $a }) {
-         d1QueriesAdaptiveGroups(limit: 10000, filter: { datetime_geq: $from, datetime_lt: $to }, orderBy: [datetimeMinute_ASC]) {
+         d1QueriesAdaptiveGroups(limit: 10000, filter: { datetime_geq: $from, datetime_lt: $to${DB_ID ? `, databaseId: "${DB_ID}"` : ''} }, orderBy: [datetimeMinute_ASC]) {
            dimensions { datetimeMinute ${queryDim} }
            sum { ${readKey} }
            ${countField ?? ''}
