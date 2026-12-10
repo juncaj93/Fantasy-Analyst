@@ -276,6 +276,58 @@ writing for the rest of the UTC day rather than degrading anything else.
   read is about 3,700 rows, so an open tab costs about 222,000 rows an hour
   instead of 445,000.
 
+### Round 37: one recount at a time (the 9 December hour)
+
+Cloudflare warned that the account had read 81.6% of its 5,000,000 daily rows
+on UTC Wednesday 9 December (4,079,520). Fifteen minutes of it, 12:00 to 12:15
+UTC (7:00 AM Eastern), was 1,433,247 rows in 8,249 queries; a normal quarter
+hour is about 2,300 rows in 100 queries. This app's own scheduled work was not
+in that quarter hour. The weekly production sweep was.
+
+| | |
+| --- | --- |
+| what ran | the "Daily production sweep" (`smoke-daily.yml`), scheduled for Wednesday 00:47 UTC and started by GitHub at 12:02 UTC, eleven hours late (7h11, 8h29 and 21h late on 18 November, 25 November and 2 December) |
+| what read the rows | one statement, `PropsRepo.pricedPlayerCountLive` ("how many players have a betting line"): **52 runs inside the single minute 12:03, 136,307 rows each** by D1's own count, 6,960,980 in Cloudflare's per-query view, about 90% of the query view's 7.7 million for the quarter hour |
+| why 52 | the count is kept in the settings table under the newest odds snapshot, and every one of the 52 runs had the same snapshot (nothing was stored between 11:30 and 12:30), so none of them found a stored value. The count is slow, and each page load that arrived while one was running started its own. The stored value only appeared at 12:03:54 |
+| why it was not the manager-tendencies job | that window is Wednesday noon Detroit, which is 17:00 to 19:00 UTC in winter (16:00 to 18:00 in summer). 12:00 UTC is 7 AM Eastern. The window ran later that day and read little: this database's whole 12:15 to 24:00 UTC was 61,268 rows |
+
+Two numbers in the same window disagree and both are written down here: the
+per-query view says the quarter hour read 7.7 million rows, the account counter
+(the one the 5,000,000 cap and the email use) says 1.43 million. Outside the
+sweep the two agree within a few percent. The share is what matters: the one
+statement is the bulk of the burst by either measure.
+
+**The fix.** A count that opts in (`claimMs` in `storedCount`) writes a claim
+into its own settings row before it recounts. A caller who arrives while the
+claim is fresh (under a minute) and has an older stored number shows that number
+instead of starting a second recount. The claim runs out by itself if the request
+that took it died. Where nothing is stored yet, everybody counts, as before. The
+priced-player count is the only count that opts in.
+
+| | before | after |
+| --- | --- | --- |
+| recounts when 52 page loads arrive in a minute | 52 (7.09 million rows by D1's own per-call count) | 1 (136,307) |
+| rows when nobody is recounting | 1 settings row | 1 settings row |
+
+`tests/pricedCount.round37.test.ts` fails if the 52-caller case goes back to 52,
+if a dead claim is never released, if a new database stops counting, or if any
+other stored count starts carrying a claim.
+
+**What this does not touch, on purpose.** The count itself still reads 136,307
+rows when it does run, once for each change in the odds that somebody then asks
+about. Making that one run cheaper means an index on the quote table, which
+costs a write for every quote stored on a weekend that already runs 80,000 to
+93,000 writes of 100,000, or an incremental per-game store, which is a new
+cache with its own ways to be wrong. Neither is free.
+
+**The rest of this app's reads** (this database only, 10 December): a quiet hour
+of the five-minute tick reads about 4,400 rows (the odds-freshness backstop is
+nearly all of it), the 09:00 UTC job about 6,000, the waiver read about 400, the
+three nflverse windows about 1,200, Saturday 23:00 about 11,000. A normal weekday
+is 0.2 to 0.6 million rows and a game day 0.8 to 1.1 million. The spikes at
+03:15, 03:45, 04:30 and 17:30 UTC on 9 December in the account view belong to
+the other database on the account, not to this app.
+
 ## Request frequency
 
 | clock | what runs |
