@@ -21,9 +21,15 @@
 
 const ENDPOINT = 'https://api.cloudflare.com/client/v4/graphql';
 const TOKEN = process.env.CLOUDFLARE_API_TOKEN;
-const SWEEP = [process.env.SWEEP_FROM ?? '2026-12-09T12:00:00Z', process.env.SWEEP_TO ?? '2026-12-09T12:15:00Z'];
-const QUIET = [process.env.QUIET_FROM ?? '2026-12-09T11:00:00Z', process.env.QUIET_TO ?? '2026-12-09T11:15:00Z'];
-const TOP = Number(process.env.TOP ?? 25);
+/*
+ * The Probe workflow hands on only its `steps` input, so the four times can come
+ * from there too: STEPS="sweepFrom|sweepTo|quietFrom|quietTo" (ISO, UTC).
+ */
+const fromSteps = (process.env.STEPS ?? '').split('|').map((t) => t.trim()).filter(Boolean);
+const [sf, st, qf, qt] = fromSteps.length === 4 ? fromSteps : [];
+const SWEEP = [process.env.SWEEP_FROM ?? sf ?? '2026-12-09T12:00:00Z', process.env.SWEEP_TO ?? st ?? '2026-12-09T12:15:00Z'];
+const QUIET = [process.env.QUIET_FROM ?? qf ?? '2026-12-09T11:00:00Z', process.env.QUIET_TO ?? qt ?? '2026-12-09T11:15:00Z'];
+const TOP = Number(process.env.TOP ?? (fromSteps.length === 4 ? 14 : 25));
 
 if (!TOKEN) {
   console.error('CLOUDFLARE_API_TOKEN is not set.');
