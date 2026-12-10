@@ -12,6 +12,7 @@ import type { BookQuote, PlayerProp, RawPropSet } from '../../core/vegas/types.t
 import type { StoredLine } from '../../core/vegas/combineProps.ts';
 import { MAX_BOUND_PARAMS, chunk, parseJson, toJson, type Database } from '../db.ts';
 import { storedCount } from './storedCounts.ts';
+
 import {
   PROPS_FRESHNESS_KEY,
   cachedPropsFreshness,
@@ -23,6 +24,15 @@ import {
 } from './propsFreshness.ts';
 import type { SlateWindow } from '../../core/nfl/slateWindow.ts';
 import { pulledPlayers } from '../../core/vegas/pulledProps.ts';
+
+/**
+ * How long a started recount of the priced-player count is trusted to finish.
+ *
+ * One recount reads 136,307 rows (measured on production, 10 December 2026) and
+ * is slow while it runs, so callers who arrive meanwhile show the last count
+ * instead of starting their own. See "One recount at a time" in `storedCounts.ts`.
+ */
+export const PRICED_RECOUNT_CLAIM_MS = 60_000;
 
 export class PropsRepo implements SnapshotStore {
   constructor(private readonly db: Database) {}
@@ -580,7 +590,7 @@ export class PropsRepo implements SnapshotStore {
    * count is exact for the data on file, never a day-old guess.
    */
   async pricedPlayerCountAsOf(anchor: string): Promise<{ value: number; asOf: string }> {
-    return storedCount(this.db, 'props.priced', anchor, () => this.pricedPlayerCountLive());
+    return storedCount(this.db, 'props.priced', anchor, () => this.pricedPlayerCountLive(), { claimMs: PRICED_RECOUNT_CLAIM_MS });
   }
 
   /**
