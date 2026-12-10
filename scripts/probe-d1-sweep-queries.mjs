@@ -13,15 +13,16 @@
  *   QUIET_FROM=2026-10-07T03:00:00Z QUIET_TO=2026-10-07T05:00:00Z \
  *   node scripts/probe-d1-sweep-queries.mjs
  *
- * The defaults are the 7 October window that read about 2.4 million rows (two
- * hand-dispatched full passes, 00:04 and 01:31 UTC) and the two hours after it.
+ * The defaults are the 9 December window (12:00 to 12:15 UTC, the scheduled
+ * sweep that GitHub started 11 hours late; 1.43 million rows) against the quiet
+ * quarter hour an hour before it. Round 37.
  * The account comes from ACCOUNT_ID, or from the token's own account list.
  */
 
 const ENDPOINT = 'https://api.cloudflare.com/client/v4/graphql';
 const TOKEN = process.env.CLOUDFLARE_API_TOKEN;
-const SWEEP = [process.env.SWEEP_FROM ?? '2026-10-07T00:00:00Z', process.env.SWEEP_TO ?? '2026-10-07T02:00:00Z'];
-const QUIET = [process.env.QUIET_FROM ?? '2026-10-07T03:00:00Z', process.env.QUIET_TO ?? '2026-10-07T05:00:00Z'];
+const SWEEP = [process.env.SWEEP_FROM ?? '2026-12-09T12:00:00Z', process.env.SWEEP_TO ?? '2026-12-09T12:15:00Z'];
+const QUIET = [process.env.QUIET_FROM ?? '2026-12-09T11:00:00Z', process.env.QUIET_TO ?? '2026-12-09T11:15:00Z'];
 const TOP = Number(process.env.TOP ?? 25);
 
 if (!TOKEN) {
