@@ -11,8 +11,6 @@
  *   3. Which snapshots landed around the 9 December sweep (did the cache key
  *      change under it?).
  *   4. The query plan and the rows read by the live count, once.
- *   5. With COMPARE=yes, the same count by a cheaper statement, rows read and
- *      answer side by side.
  */
 
 import { d1Http } from './lib/d1Http.ts';
@@ -88,16 +86,4 @@ for (const [label, sql] of parts) {
   console.log(`  ${label}: ${r.rows.length} rows out, ${r.read} rows read`);
 }
 
-if (process.env.COMPARE === 'yes') {
-  console.log('\n== 5. candidates');
-  const file = process.env.CANDIDATES;
-  if (file) {
-    const { candidates } = await import(file);
-    for (const [label, sql] of candidates) {
-      const r = await all(sql);
-      const same = JSON.stringify(r.rows[0]) === JSON.stringify(live.rows[0]);
-      console.log(`  ${label}: answer ${JSON.stringify(r.rows[0])} ${same ? 'SAME' : 'DIFFERENT'}  rows read ${r.read}  (live ${live.read})`);
-    }
-  }
-}
 console.log(`\ntotal rows D1 reported reading: ${db.rowsRead()} in ${db.statements()} statements`);
