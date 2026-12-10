@@ -124,3 +124,30 @@ ranked.forEach((r, i) => {
     `${String(i + 1).padStart(4)}  ${String(r.added).padStart(10)}   ${String(r.rows).padStart(10)} (${String(r.calls).padStart(4)})   ${String(r.quiet).padStart(10)}   ${r.q.slice(0, 150)}`,
   );
 });
+
+/*
+ * Round 37: when, minute by minute, did the top query run inside the window?
+ * A burst of calls inside a few seconds is a stampede (several callers each
+ * paying for a count nobody has stored yet); one call every few minutes is a
+ * cadence. The two have different fixes.
+ */
+if (ranked[0]) {
+  const head = ranked[0].q.slice(0, 60);
+  const data = await graphql(
+    `query M($a: String!, $from: Time!, $to: Time!) {
+       viewer { accounts(filter: { accountTag: $a }) {
+         d1QueriesAdaptiveGroups(limit: 10000, filter: { datetime_geq: $from, datetime_lt: $to }, orderBy: [datetimeMinute_ASC]) {
+           dimensions { datetimeMinute ${queryDim} }
+           sum { ${readKey} }
+           ${countField ?? ''}
+         }
+       } }
+     }`,
+    { a: ACCOUNT, from: SWEEP[0], to: SWEEP[1] },
+  );
+  const rows = (data?.viewer?.accounts?.[0]?.d1QueriesAdaptiveGroups ?? []).filter((r) =>
+    String(r.dimensions?.[queryDim] ?? '').replace(/\s+/g, ' ').trim().startsWith(head),
+  );
+  console.log(`\nper minute, the top query (${head}...)`);
+  for (const r of rows) console.log(`  ${r.dimensions.datetimeMinute}  calls ${r.count ?? '?'}  rows ${r.sum?.[readKey]}`);
+}

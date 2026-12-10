@@ -3,7 +3,7 @@
  *
  * Lets a probe run the app's own repositories (`PlayerRepo`, `UsageRepo`...)
  * against production so it maps rows exactly the way the Worker does. Refuses
- * anything that is not a SELECT, and counts the rows D1 reports reading so a
+ * anything that is not a SELECT (or an EXPLAIN QUERY PLAN of one, which executes nothing), and counts the rows D1 reports reading so a
  * probe can say what it cost.
  *
  * Env: CLOUDFLARE_API_TOKEN, and ACCOUNT_ID (or the token's first account).
@@ -38,7 +38,7 @@ export async function d1Http(name = 'fantasy_analyst'): Promise<D1Http> {
   let rows = 0;
   let count = 0;
   const query = async (sql: string, params: unknown[]): Promise<Record<string, unknown>[]> => {
-    if (!/^\s*(select|with)\b/i.test(sql)) throw new Error(`refusing a non-SELECT: ${sql.slice(0, 80)}`);
+    if (!/^\s*(select|with|explain query plan)\b/i.test(sql)) throw new Error(`refusing a non-SELECT: ${sql.slice(0, 80)}`);
     const body = await call(`/accounts/${account}/d1/database/${uuid}/query`, {
       method: 'POST',
       body: JSON.stringify({ sql, params }),
